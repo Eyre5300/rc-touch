@@ -165,7 +165,9 @@ def serve(installer,no_browser=False,port=0):
             finally:
                 if mutation:busy.release()
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler);url=f'http://127.0.0.1:{server.server_port}/'
-    print('点击器升级助手：'+url,flush=True)
+    # Windows redirected consoles may use cp1252 even for a GUI executable.
+    # Keep this diagnostic line ASCII; the actual user interface is Chinese.
+    print('RC-Touch Assistant: '+url,flush=True)
     if not no_browser:webbrowser.open(url)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
@@ -174,10 +176,16 @@ def serve(installer,no_browser=False,port=0):
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--no-browser',action='store_true')
     parser.add_argument('--resources',type=Path);parser.add_argument('--client',type=Path);parser.add_argument('--port',type=int,default=0)
+    parser.add_argument('--startup-report',type=Path,help=argparse.SUPPRESS)
     args=parser.parse_args()
     resources=args.resources or Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parents[1]))/'release'
     client=args.client or (resources/'vendor'/'ctrl' if getattr(sys,'frozen',False) else Path(__file__).resolve().parents[1]/'third_party/vendor/ctrl')
-    serve(Installer(resources,client),args.no_browser,args.port)
+    try:serve(Installer(resources,client),args.no_browser,args.port)
+    except Exception:
+        if args.startup_report:
+            import traceback
+            args.startup_report.write_text(traceback.format_exc(),encoding='utf-8')
+        raise
 if __name__=='__main__':
     try:main()
     except Exception:raise SystemExit('升级助手无法启动，请重新下载完整安装包；源码运行请先编译固件模板。') from None

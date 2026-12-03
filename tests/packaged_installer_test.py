@@ -1,6 +1,7 @@
 """Smoke-test the actual native executable without contacting a cloud/board."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -20,11 +21,14 @@ with socket.socket() as listener:
     listener.bind(('127.0.0.1',0));port=listener.getsockname()[1]
 base=f'http://127.0.0.1:{port}'
 opener=build_opener(ProxyHandler({}))
-process=subprocess.Popen([str(executable),'--no-browser','--port',str(port)],cwd=tempfile.gettempdir(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+report=build/'startup-report.txt'
+if report.exists():report.unlink()
+env=os.environ.copy();env['PYTHONIOENCODING']='cp1252'
+process=subprocess.Popen([str(executable),'--no-browser','--port',str(port),'--startup-report',str(report)],cwd=tempfile.gettempdir(),env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 try:
     deadline=time.monotonic()+60
     while time.monotonic()<deadline:
-        if process.poll() is not None:raise RuntimeError('Packaged app exited before serving its page')
+        if process.poll() is not None:raise RuntimeError('Packaged app exited before serving its page: '+(report.read_text(encoding='utf-8') if report.exists() else 'no startup diagnostic'))
         try:
             with opener.open(base,timeout=1) as response:html=response.read().decode()
             break
