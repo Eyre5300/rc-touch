@@ -124,7 +124,7 @@ class Installer:
 
 def serve(installer,no_browser=False,port=0):
     session=secrets.token_hex(24);busy=threading.Lock()
-    page=(Path(__file__).resolve().parent/'installer.html').read_text()
+    page=(Path(__file__).resolve().parent/'installer.html').read_text(encoding='utf-8')
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def reply(self,code,body,kind='application/json; charset=utf-8',filename=None):

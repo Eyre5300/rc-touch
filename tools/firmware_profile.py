@@ -93,7 +93,7 @@ def personalize(image,ssid,password,config):
     return bytes(raw)
 
 def load_template(folder):
-    folder=Path(folder);manifest=json.loads((folder/'manifest.json').read_text())
+    folder=Path(folder);manifest=json.loads((folder/'manifest.json').read_text(encoding='utf-8'))
     filename=manifest['filename']
     if Path(filename).name!=filename:raise ProfileError('固件清单文件名不正确。')
     image=(folder/filename).read_bytes()
