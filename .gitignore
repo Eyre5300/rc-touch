@@ -1,0 +1,14 @@
+.pio/
+.test-build/
+__pycache__/
+*.pyc
+*.local.h
+*credentials*.json
+cloud-config.json
+.env*
+release/
+tests/artifacts/
+.DS_Store
+
+node_modules/
+.installer-build/
