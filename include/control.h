@@ -51,7 +51,7 @@ inline const char* parse(const char* command, Program& out) {
     const char *dash = p + 2;
     while (dash < next && *dash != '-') ++dash;
     uint32_t low, high;
-    if (!number(p + 2, dash, 16, MAX_DELAY, low) || low == 0) return "invalid_delay";
+    if (!number(p + 2, dash, 16, MAX_DELAY, low)) return "invalid_delay";
     high = low;
     if (dash < next && (!number(dash + 1, next, 16, MAX_DELAY, high) || high < low)) return "invalid_delay_range";
     out.steps[out.count++] = {uint8_t(ch), action, low, high};
@@ -97,8 +97,12 @@ class Engine {
     if (phase < phaseCount) { applyPhase(now); return; }
     if (!inGap) {
       inGap = true;
-      deadline = now + chosenDelay + (swipe ? 1000 : 0);
-      return;
+      // Positive values retain the original inter-step timing. Zero
+      // advances once, without a busy loop or a same-tick catch-up burst.
+      if (chosenDelay) {
+        deadline = now + chosenDelay + (swipe ? 1000 : 0);
+        return;
+      }
     }
     if (++stepIndex == program.count) {
       stepIndex = 0;
@@ -134,7 +138,8 @@ class Engine {
       setMask(0); power = action == 'Q'; powerFn(power); phaseCount = 0; deadline = now + 50;
     } else if (swipe) {
       phaseCount = 10;
-      for(auto& duration : durations) duration = chosenDelay;
+      // A zero wait selects the default physical contact interval.
+      for(auto& duration : durations) duration = chosenDelay ? chosenDelay : 30;
       applyPhase(now);
     } else {
       phaseCount = action == 'D' ? 4 : 2;
