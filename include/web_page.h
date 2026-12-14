@@ -84,7 +84,7 @@ function placeNotice(){
  else document.querySelector('main').prepend(el);
 }
 function note(text,error=false){placeNotice();$('notice').hidden=!text;$('notice').textContent=text;$('notice').classList.toggle('error',error);}
-async function api(path,data){const r=await fetch(path,{method:data!==undefined?'POST':'GET',cache:'no-store',headers:data!==undefined?{'Content-Type':'application/json'}:{},body:data!==undefined?JSON.stringify(data):undefined,signal:AbortSignal.timeout(12000)});const j=await r.json();if(!r.ok){const e=Error(messages[j.error]||'设备暂时无法完成此操作，请检查输入和当前状态。');e.rejected=true;throw e;}return j;}
+async function api(path,data){const r=await fetch(path,{method:data!==undefined?'POST':'GET',cache:'no-store',headers:data!==undefined?{'Content-Type':'application/json'}:{},body:data!==undefined?JSON.stringify(data):undefined,signal:AbortSignal.timeout(12000)});const j=await r.json();if(!r.ok){const e=Error(messages[j.error]||'设备暂时无法完成此操作，请检查输入和当前状态。');e.rejected=true;e.code=j.error;throw e;}return j;}
 function newId(){return Math.floor(Math.random()*2147483646)+1;}
 function formatTime(epoch){return epoch?new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(epoch*1000)):'—';}
 function dateParts(epoch){const iso=new Date(epoch*1000+28800000).toISOString();return [iso.slice(0,10),iso.slice(11,19)];}
@@ -93,11 +93,70 @@ function nameValid(name){if(!name.trim()||new TextEncoder().encode(name).length>
 function showPage(page){currentPage=page;placeNotice();for(const p of ['device','actions','tasks','info','wifi','cloud','update'])$(p+'Page').hidden=page!==p;$('settingsNav').hidden=!['info','wifi','cloud','update'].includes(page);document.querySelectorAll('nav [data-page]').forEach(a=>a.classList.toggle('active',a.dataset.page===page||(a.dataset.page==='info'&&['wifi','cloud','update'].includes(page))));document.querySelectorAll('#settingsNav [data-page]').forEach(a=>a.classList.toggle('active',a.dataset.page===page));document.title=({device:'设备控制',actions:'动作管理',tasks:'任务管理',info:'设备信息',wifi:'无线网络',cloud:'原厂云控',update:'固件更新'}[page]||'点击器')+' · 点击器';if(page==='tasks')loadCloudHistory();if(page==='cloud'&&!cloudFormConfig)loadCloudSettings();}
 document.querySelectorAll('nav a,#settingsNav a').forEach(a=>a.onclick=e=>{e.preventDefault();history.pushState({},'',a.getAttribute('href'));showPage(a.dataset.page);});
 window.onpopstate=()=>showPage(({ '/actions':'actions','/tasks':'tasks','/cloud':'cloud','/info':'info','/wifi':'wifi','/0wifi':'wifi','/wifisave':'wifi','/update':'update','/u':'update'})[location.pathname]||'device');window.onpopstate();
-function refreshButtons(){const blocked=!boot||!!pending||mutating||status?.state==='running';const swipe=['U','N'].includes($('quickAction').value);$('quickSwipe').hidden=!swipe;
+function refreshButtons(){const blocked=!boot||!!pending||mutating||powerPending||status?.state==='running';const swipe=['U','N'].includes($('quickAction').value);$('quickSwipe').hidden=!swipe;
 document.querySelectorAll('#ports button').forEach((b,i)=>b.disabled=blocked||(swipe&&i>11));
 $('testAction').disabled=$('rawRun').disabled=blocked;$('power').disabled=!status||powerPending||!!status.updating;}
 function runId(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);}
-async function run(cmd){if(!boot||pending||mutating)return;pending={id:runId(),boot};refreshButtons();note('正在发送…');try{const j=await api('/api/command',{cmd,request_id:pending.id,boot_id:boot});note('命令已接收：'+stateText(j.state));}catch(e){if(e.rejected){pending=null;note(humanError(e),true);}else note('提交结果尚未确认；仅查询原请求，不会自动重发。',true);}await refresh();}
+// Only the command POST drives outputs. All progress checks are reads.
+let statusVersion=0;
+function finishRequest(p,reply){
+ if(pending!==p||reply.request_id!==p.id||reply.boot_id!==p.boot)return false;
+ const done=reply.state==='completed'&&reply.execution_completed===true;
+ if(!done&&reply.state!=='cancelled')return false;
+ pending=null;
+ // Discard any full status response sampled before this acknowledgement.
+ statusVersion++;
+ if(status){
+  const other=reply.engine_running===true;
+  status={...status,state:other?'running':reply.state,outputs_mask:0,run_source:other?'lan':'idle',running_label:''};
+  $('execution').textContent='当前状态：'+stateText(status.state);
+ }
+ note(done?'输出序列执行完成。':'动作已停止。');refreshButtons();return true;
+}
+async function watchRequest(p){
+ if(pending!==p)return;
+ let delay=70;
+ try{
+  const reply=await api('/api/request?id='+encodeURIComponent(p.id)+'&boot_id='+encodeURIComponent(p.boot));
+  if(pending!==p)return;
+  if(reply.request_id!==p.id||reply.boot_id!==p.boot)throw Error('请求身份不匹配');
+  if(finishRequest(p,reply))return;
+  const elapsed=performance.now()-p.started;
+  delay=elapsed<1000?65:elapsed<5000?200:elapsed<30000?500:1000;
+  note('正在执行，已完成 '+reply.completed_loops+' 轮。');
+ }catch(e){
+  if(pending!==p)return;
+  delay=1000;
+  if(e.code==='boot_id_mismatch'||e.code==='request_unknown_or_evicted'){
+   const fresh=await refresh();
+   if(pending!==p)return;
+   if(fresh&&fresh.state!=='running'&&e.code==='request_unknown_or_evicted'){
+    pending=null;refreshButtons();note('未查到本次执行记录，请核对实际输出。命令未自动重发。',true);return;
+   }
+  }
+  note('正在确认原请求状态，命令不会自动重发。',true);
+ }
+ if(pending===p)setTimeout(()=>watchRequest(p),delay);
+}
+async function run(cmd){
+ if(!boot||pending||mutating||powerPending||status?.state==='running')return;
+ const p={id:runId(),boot,started:performance.now()};pending=p;statusVersion++;refreshButtons();note('正在发送…');
+ try{
+  const j=await api('/api/command',{cmd,request_id:p.id,boot_id:p.boot});
+  if(pending!==p||finishRequest(p,j))return;
+  note('命令已接收：'+stateText(j.state));
+ }catch(e){
+  if(pending!==p)return;
+  if(e.rejected){pending=null;note(humanError(e),true);refreshButtons();await refresh();return;}
+  note('提交结果尚未确认；仅查询原请求，不会自动重发。',true);
+  await refresh();
+ }
+ // Check around the expected release time, then follow the actual record.
+ // Never use the estimate alone to re-enable outputs.
+ const quick=/^NOW_[0-9a-f]([SDLUN])0[01]_1$/i.exec(cmd);
+ const first=quick?({S:205,D:480,L:1105,U:305,N:305})[quick[1]]:150;
+ if(pending===p)setTimeout(()=>watchRequest(p),Math.max(0,first-(performance.now()-p.started)));
+}
 async function stop(){try{await api('/api/stop',{});pending=null;note('当前动作已停止，点击输出已释放。');await refresh();}catch(e){note('停止未确认：'+humanError(e),true);}}
 $('stop').onclick=stop;$('stopAction').onclick=stop;
 $('quickAction').onchange=refreshButtons;
@@ -145,7 +204,19 @@ $('saveTask').onclick=async()=>{try{const t=encodeTask();if(await save('/api/tas
 $('deleteTask').onclick=async()=>{if(!task||!confirm('删除这个任务？'))return;if(await save('/api/tasks',{id:task.id,delete:true})){task=null;dirtyTask=false;$('taskEditor').hidden=true;$('taskEmpty').hidden=false;renderLists();}};
 $('pauseAutomation').onclick=async()=>{try{await api('/api/automation',{paused:!status.automation_paused});note(status.automation_paused?'任务已恢复，等待下次到期。':'全部定时任务已暂停，当前动作已停止；重启后会恢复。');await refresh();}catch(e){note(humanError(e),true);}};
 $('initStorage').onclick=async()=>{if(!confirm('这会清空保存的动作、任务及原厂动作记录。确定初始化？'))return;try{await api('/api/storage/init',{confirm:'ERASE_TASK_STORAGE'});action=task=null;dirtyAction=dirtyTask=false;await loadConfig();await refresh();note('存储已初始化。任务暂时暂停，可在任务页恢复。');}catch(e){note(humanError(e),true);}};
-async function refresh(){if(updateBusy)return;try{const s=await api('/api/status');if(boot&&s.boot_id!==boot&&pending){note('设备已重启，上一请求结果无法确认，请检查实物。',true);pending=null;}boot=s.boot_id;status=s;renderStatus(s);if(pending){const p=pending,j=await api('/api/request?id='+encodeURIComponent(p.id)+'&boot_id='+encodeURIComponent(p.boot));if(j.request_id!==p.id||j.boot_id!==p.boot)throw Error('请求身份不匹配');if(j.state==='completed'&&j.execution_completed===true){pending=null;note('输出序列执行完成。');}else if(j.state==='cancelled'){pending=null;note('动作已停止。');}else note('正在执行，已完成 '+j.completed_loops+' 轮。');}}catch(e){$('connection').textContent='连接或查询失败';if(pending)note('请求结果尚未确认；仅查询原请求，不会自动重发。 '+humanError(e),true);}refreshButtons();}
-async function poll(){await refresh();setTimeout(poll,1000);}loadConfig().then(()=>note('')).catch(e=>note('读取配置失败：'+humanError(e),true));poll();
+async function refresh(){
+ if(updateBusy)return;
+ const version=++statusVersion;
+ try{
+  const s=await api('/api/status');
+  if(version!==statusVersion)return;
+  if(pending&&s.boot_id!==pending.boot){note('设备已重启，上一请求结果无法确认，请检查实物。',true);pending=null;}
+  boot=s.boot_id;status=s;renderStatus(s);refreshButtons();return s;
+ }catch(e){
+  if(version!==statusVersion)return;
+  $('connection').textContent='连接或查询失败';refreshButtons();
+ }
+}
+async function poll(){if(!pending||performance.now()-pending.started>750)await refresh();setTimeout(poll,1000);}loadConfig().then(()=>note('')).catch(e=>note('读取配置失败：'+humanError(e),true));poll();
 window.addEventListener('beforeunload',e=>{if(dirtyAction||dirtyTask||dirtyCloud||updateBusy){e.preventDefault();e.returnValue='';}});
 </script></body></html>)HTML";

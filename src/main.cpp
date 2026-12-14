@@ -207,6 +207,7 @@ void recordSend(const Record& r,int code=200) {
   d["boot_id"]=bootId;d["request_id"]=r.id;d["state"]=rc::stateName(r.state);
   d["reason"]=r.reason;d["completed_loops"]=r.loops;
   d["execution_completed"]=r.state==rc::State::Completed;
+  d["engine_running"]=engine.running();
   d["confirmation"]="output_sequence_only";
   jsonSend(code,d);
 }

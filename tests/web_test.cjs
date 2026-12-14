@@ -9,6 +9,7 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
   const context=await browser.newContext({viewport:{width:1280,height:900},locale:'zh-CN',timezoneId:'America/Los_Angeles'});
   const page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  let acceptedAt=0,finishedAt=0,readCount=0;
   let cfg={revision:0,actions:[],tasks:[],cloud_tasks:[]},boot='boot1',state='idle',last=null,posts=0,power=true,powerPosts=0,drop=false,reset=false,reject=false,paused=false,synced=true,uploaded=false,uploadReject=false,uploadCount=0;
   let cloudCfg={revision:0,enabled:false,configured:false,product_id:'',device_name:device,has_token:false,expires_at:0,storage_ready:true},savedToken='',cloudPosts=0;
   const now=1796202000;
@@ -32,8 +33,11 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
     if(d.delete&&key==='actions'&&cfg.tasks.some(t=>t.action_id===d.id))return json({error:'action_used_by_task'},409);
     cfg[key]=cfg[key].filter(x=>x.id!==d.id);if(!d.delete){delete d.revision;cfg[key].push(d);}cfg.revision++;return json({ok:true,revision:cfg.revision,id:d.id});
    }
-   if(u.pathname==='/api/command'){posts++;last=req.postDataJSON();if(reject)return json({error:'busy'},409);state='running';if(reset){boot='boot2';state='idle';return route.abort('timedout');}if(drop)return route.abort('timedout');return json({boot_id:boot,request_id:last.request_id,state},202);}
-   if(u.pathname==='/api/request'){state='completed';return json({boot_id:boot,request_id:last.request_id,state,execution_completed:true,completed_loops:1});}
+   if(u.pathname==='/api/command'){acceptedAt=Date.now();posts++;last=req.postDataJSON();if(reject)return json({error:'busy'},409);state='running';if(reset){boot='boot2';state='idle';return route.abort('timedout');}if(drop)return route.abort('timedout');return json({boot_id:boot,request_id:last.request_id,state},202);}
+   if(u.pathname==='/api/request'){
+    readCount++;
+    if(Date.now()-acceptedAt<201)return json({boot_id:boot,request_id:last.request_id,state:'running',execution_completed:false,completed_loops:0});
+    finishedAt=Date.now();state='completed';return json({boot_id:boot,request_id:last.request_id,state,execution_completed:true,completed_loops:1});}
    if(u.pathname==='/api/stop'){state='cancelled';return json({ok:true,outputs_mask:0});}
    if(u.pathname==='/api/power'){powerPosts++;power=req.postDataJSON().on;state='cancelled';return json({ok:true,power_on:power});}
    if(u.pathname==='/api/automation'){paused=req.postDataJSON().paused;return json({ok:true,paused});}
@@ -43,7 +47,13 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
   });
   await page.goto('http://rc.test/');await page.getByText('已连接局域网',{exact:true}).waitFor();
   assert.equal(await page.locator('#ports button').count(),16);
-  await page.locator('#ports button').first().click();await page.getByText('输出序列执行完成。',{exact:true}).waitFor();assert.equal(posts,1);assert.equal(last.cmd,'NOW_0S01_1');
+  await page.locator('#ports button').first().click();
+  assert(await page.locator('#ports button').nth(1).isDisabled());
+  await page.getByText('输出序列执行完成。',{exact:true}).waitFor();
+  assert(!(await page.locator('#ports button').nth(1).isDisabled()));
+  assert(finishedAt-acceptedAt>=201 && finishedAt-acceptedAt<850 && readCount<=5);
+  console.log('PASS: single click unlock after confirmation',finishedAt-acceptedAt,'ms, status reads',readCount);
+  assert.equal(posts,1);assert.equal(last.cmd,'NOW_0S01_1');
   drop=true;await page.getByRole('button',{name:'USB15',exact:true}).click();await page.getByText('输出序列执行完成。',{exact:true}).waitFor();assert.equal(posts,2);drop=false;
   await page.locator('#power').click();assert.equal(powerPosts,1);assert.equal(power,false);await page.waitForFunction(()=>document.getElementById('power').getAttribute('aria-pressed')==='false');assert.equal(await page.locator('#power').getAttribute('aria-pressed'),'false');assert((await page.locator('#power').getAttribute('class')).includes('is-off'));assert.equal((await page.locator('#power').innerText()).trim(),'USB-A 电源');
   await page.getByRole('link',{name:'动作管理',exact:true}).click();await page.getByRole('button',{name:'＋ 添加动作',exact:true}).click();
