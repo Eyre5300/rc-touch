@@ -109,7 +109,7 @@ void taskSave() {
   for(unsigned i=0;i<rc::TASK_SLOTS;i++)if(automation.data.tasks[i].id==id){index=i;break;}
   if(index<0)for(unsigned i=0;i<rc::TASK_SLOTS;i++)if(!automation.data.tasks[i].id){index=i;break;}
   if(index<0){error(409,"task_limit_16");return;}
-  auto old=automation.data.tasks[index];rc::SavedTask t{};
+  const auto& old=automation.data.tasks[index];rc::SavedTask t{};char power=0;
   if(d["delete"]!=true) {
     t.id=id;
     for(const char* k:{"action_id","start_at","seconds_of_day","weekdays","interval_s","jitter_s"})if(!d[k].is<uint32_t>()){error(400,"invalid_task_number");return;}
@@ -123,11 +123,16 @@ void taskSave() {
     t.actionId=d["action_id"];t.start=d["start_at"];t.secondsOfDay=d["seconds_of_day"];
     t.weekdays=d["weekdays"];t.interval=d["interval_s"];t.jitter=d["jitter_s"];t.enabled=d["enabled"].as<bool>();
     t.lastDue=old.id==id?old.lastDue:0;
-    if(!rc::validTask(t) || rc::findAction(automation.data,t.actionId)<0){error(400,"invalid_schedule_or_missing_action");return;}
+    if(d.containsKey("usb_power")){
+      if(t.actionId || !d["usb_power"].is<bool>()){error(400,"invalid_power_task");return;}
+      power=d["usb_power"].as<bool>()?'Q':'P';
+    }
     if(t.enabled && t.kind==rc::Schedule::Once && clockReady() && t.start<epochNow()){error(400,"one_time_task_is_in_the_past");return;}
   }
-  automation.data.tasks[index]=t;
-  if(!automation.save()){automation.data.tasks[index]=old;error(500,automation.problem);return;}
+  if(const char* issue=automation.saveTaskChange(index,t,power)){
+    const int code=!strcmp(issue,"action_limit_16")?409:!strncmp(issue,"invalid_",8)?400:500;
+    error(code,issue);return;
+  }
   taskCursors[index]={};savedReply(id);
 }
 void resetTaskCursors() {

@@ -18,7 +18,7 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
    const req=route.request(),u=new URL(req.url()),method=req.method();
    const json=(x,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(x)});
    if(['/','/actions','/tasks','/info','/wifi','/0wifi','/cloud','/update'].includes(u.pathname)&&method==='GET')return route.fulfill({contentType:'text/html',body:embedded('include/web_page.h')});
-   if(u.pathname==='/api/status')return json({boot_id:boot,device:device,version:'1.3.3',uptime_ms:3600000,last_time_sync:1796201900,mac:Array(6).fill('00').join(':'),gateway:'10.77.0.1',ip:'10.77.0.25',rssi:-40,wifi_connected:true,lan_ready:true,config_portal_active:false,ap_active:false,ap_ssid:'RC-Touch-'+device.slice(4),ap_ip:'192.168.4.1',ssid:'ExampleWiFi',state,outputs_mask:0,power_on:power,cloud_enabled:true,cloud_connected:false,cloud_error:'mqtt_login_unconfirmed_-4',clock_synced:synced,epoch:synced?now:0,storage_ready:true,automation_paused:paused});
+   if(u.pathname==='/api/status')return json({boot_id:boot,device:device,version:'1.3.4',uptime_ms:3600000,last_time_sync:1796201900,mac:Array(6).fill('00').join(':'),gateway:'10.77.0.1',ip:'10.77.0.25',rssi:-40,wifi_connected:true,lan_ready:true,config_portal_active:false,ap_active:false,ap_ssid:'RC-Touch-'+device.slice(4),ap_ip:'192.168.4.1',ssid:'ExampleWiFi',state,outputs_mask:0,power_on:power,cloud_enabled:true,cloud_connected:false,cloud_error:'mqtt_login_unconfirmed_-4',clock_synced:synced,epoch:synced?now:0,storage_ready:true,automation_paused:paused});
    if(u.pathname==='/api/cloud-history')return json({entries:[{time:now,cmd:'NOW_0S01,1D01_2',state:'completed',source:'command'}]});
    if(u.pathname==='/api/wifi/networks')return json({scanning:false,networks:[{ssid:'ExampleWiFi',rssi:-40,secured:true}]});
    if(u.pathname==='/api/wifi'){assert.equal(req.postDataJSON().ssid,'ExampleWiFi');return json({ok:true,connecting:false});}
@@ -31,6 +31,13 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
    if(u.pathname==='/api/actions'||u.pathname==='/api/tasks'){
     const d=req.postDataJSON();if(d.revision!==cfg.revision)return json({error:'config_changed_reload'},409);
     const key=u.pathname.endsWith('actions')?'actions':'tasks';
+    if(key==='tasks'&&Object.hasOwn(d,'usb_power')){
+     assert.strictEqual(d.action_id,0);assert.equal(typeof d.usb_power,'boolean');
+     const name=d.usb_power?'USB-A 通电':'USB-A 断电',cmd=d.usb_power?'NOW_0Q01_1':'NOW_0P01_1';
+     let row=cfg.actions.find(a=>a.name===name&&a.cmd===cmd);
+     if(!row){row={id:2147483647-cfg.actions.length,name,cmd};cfg.actions.push(row);}
+     d.action_id=row.id;delete d.usb_power;
+    }
     if(d.delete&&key==='actions'&&cfg.tasks.some(t=>t.action_id===d.id))return json({error:'action_used_by_task'},409);
     cfg[key]=cfg[key].filter(x=>x.id!==d.id);if(!d.delete){delete d.revision;cfg[key].push(d);}cfg.revision++;return json({ok:true,revision:cfg.revision,id:d.id});
    }
@@ -94,7 +101,7 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
   await page.getByRole('link',{name:'设备控制',exact:true}).click();assert(await page.locator('#rawCommand').isVisible());assert.equal(await page.locator('#commandHelp').getAttribute('open'),null);assert.equal(await page.locator('footer').count(),0);
   assert(!/校时独立|ESP Flash|局域网 API|mqtt_login_unconfirmed|\bcompleted\b/.test(await page.locator('body').innerText()));
   for(const route of ['/info','/wifi','/update']){
-    await page.goto('http://rc.test'+route);await page.waitForFunction(()=>document.getElementById('deviceLine').textContent.includes('1.3.3'));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.goto('http://rc.test'+route);await page.waitForFunction(()=>document.getElementById('deviceLine').textContent.includes('1.3.4'));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     if(route==='/wifi'){await page.locator('#scanWifi').click();await page.locator('.network-choice').click();await page.locator('#saveWifi').click();await page.getByText('当前网络设置已保存，设备保持连接。',{exact:true}).waitFor();}
     await page.screenshot({path:path.join(__dirname,'artifacts/'+route.slice(1)+'-mobile.png'),fullPage:true});
     await page.setViewportSize({width:1280,height:900});await page.screenshot({path:path.join(__dirname,'artifacts/'+route.slice(1)+'-desktop.png'),fullPage:true});await page.setViewportSize({width:390,height:844});
@@ -187,6 +194,52 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
   await page.setViewportSize({width:1280,height:900});
   await page.goto('http://rc.test/update');
   const firmware=Buffer.alloc(128);firmware[0]=0xe9;await page.locator('#file').setInputFiles({name:'test.bin',mimeType:'application/octet-stream',buffer:firmware});await page.locator('#upload').click();await page.getByText('更新完成，设备已重新连接。',{exact:false}).waitFor();assert(uploaded);uploadReject=true;await page.reload();await page.locator('#file').setInputFiles({name:'test.bin',mimeType:'application/octet-stream',buffer:firmware});await page.locator('#upload').click();await page.getByText('设备已重新连接，但更新结果尚未确认，请核对当前版本。',{exact:false}).waitFor();assert.equal(await page.locator('#uploadPercent').innerText(),'设备已重新连接');assert.deepEqual(errors,[]);
+  cfg={revision:0,actions:[],tasks:[],cloud_tasks:[]};
+  const priorPosts=posts,priorPower=powerPosts;
+  await page.setViewportSize({width:390,height:844});await page.goto('http://rc.test/tasks');
+  await page.locator('#newTask').click();assert.equal(await page.locator('#taskAction').inputValue(),'');
+  await page.locator('#newPowerOn').click();
+  assert.equal(await page.locator('#taskAction').inputValue(),'Q');
+  await page.locator('#taskType').selectOption('daily');await page.locator('#taskTime').fill('08:00:00');
+  await page.locator('#saveTask').click();await page.waitForFunction(()=>document.getElementById('taskDirty').textContent==='');
+  assert.equal(cfg.actions.length,1);assert.equal(cfg.actions[0].cmd,'NOW_0Q01_1');
+  assert.equal(cfg.tasks[0].seconds_of_day,28800);assert.equal(cfg.tasks[0].action_id,cfg.actions[0].id);
+  await page.locator('#newPowerOff').click();assert.equal(await page.locator('#taskAction').inputValue(),'P');
+  await page.locator('#taskType').selectOption('daily');await page.locator('#taskTime').fill('22:00:00');
+  await page.locator('#saveTask').click();await page.waitForFunction(()=>document.getElementById('taskDirty').textContent==='');
+  assert.equal(cfg.actions.length,2);assert.equal(cfg.actions[1].cmd,'NOW_0P01_1');assert.equal(cfg.tasks[1].seconds_of_day,79200);
+  await page.reload();await page.locator('#taskList button').last().click();
+  assert.equal(await page.locator('#taskAction').inputValue(),String(cfg.actions[1].id));
+  assert((await page.locator('#taskPowerHint').innerText()).includes('关闭全部'));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.screenshot({path:path.join(__dirname,'artifacts/supply-tasks.png'),fullPage:true});
+  await page.locator('#newPowerOn').click();assert.equal(await page.locator('#taskAction').inputValue(),String(cfg.actions[0].id));
+  await page.locator('#taskType').selectOption('interval');await page.locator('#taskInterval').fill('600');
+  await page.locator('#saveTask').click();await page.waitForFunction(()=>document.getElementById('taskDirty').textContent==='');
+  assert.equal(cfg.tasks.length,3);assert.equal(cfg.actions.length,2);assert.equal(cfg.tasks[2].action_id,cfg.actions[0].id);
+  await page.goto('http://rc.test/actions');await page.locator('#newAction').click();
+  await page.locator('#actionName').fill('断电再通电');await page.locator('#addPowerOff').click();
+  assert.equal(await page.locator('#steps tr').count(),1);
+  assert.equal(await page.locator('#steps select').first().inputValue(),'power');
+  assert.equal(await page.locator('#steps select').nth(1).inputValue(),'P');
+  await page.locator('#steps input').first().fill('5000');await page.locator('#addPowerOn').click();
+  await page.locator('#saveAction').click();await page.waitForFunction(()=>document.getElementById('actionDirty').textContent==='');
+  assert.equal(cfg.actions.at(-1).cmd,'NOW_0P1388,0Q01_1');assert.equal(cfg.actions.at(-1).name,'断电再通电');
+  await page.reload();await page.locator('#actionList button').last().click();
+  assert.equal(await page.locator('#steps tr').count(),2);assert.equal(await page.locator('#steps input').first().inputValue(),'5000');
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.screenshot({path:path.join(__dirname,'artifacts/supply-actions.png'),fullPage:true});
+  await page.locator('#newAction').click();await page.locator('#steps select').first().selectOption('9');
+  await page.locator('#addPowerOff').click();
+  assert.equal(await page.locator('#steps tr').count(),2);
+  await page.locator('#steps select').first().selectOption('power');
+  assert.equal(await page.locator('#steps select').nth(1).inputValue(),'Q');
+  await page.locator('#steps select').first().selectOption('3');
+  assert.equal(await page.locator('#steps select').nth(1).inputValue(),'S');
+  await page.locator('#steps select').nth(1).selectOption('P');
+  assert.equal(await page.locator('#steps select').first().inputValue(),'power');
+  assert.equal(posts,priorPosts);assert.equal(powerPosts,priorPower);assert.deepEqual(errors,[]);
+  console.log('PASS: direct power schedules from blank storage, reuse, actions, mobile layout, channel mapping, no commands on save');
   console.log('PASS: controls, command deduplication, color-only power state, actions, daily weekday selection, hour jitter and reload, Chinese diagnostics/settings, Wi-Fi, independent cloud configuration, masked secrets, import without automatic submission, cloud history, responsive pages, verified OTA reconnect');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

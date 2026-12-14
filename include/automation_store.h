@@ -57,6 +57,42 @@ class AutomationStore {
     if(!LittleFS.rename("/auto-new",target)) {problem="storage_commit_failed";return false;}
     revision=next;problem="";return true;
   }
+  // A power schedule uses an ordinary action in the same snapshot. Saving
+  // never operates the hardware and the two records commit or fail together.
+  const char* saveTaskChange(unsigned index,rc::SavedTask task,char power) {
+    if(index>=rc::TASK_SLOTS)return "task_limit_16";
+    int added=-1;
+    if(power) {
+      if(!task.id || task.actionId || (power!='P' && power!='Q'))return "invalid_power_task";
+      const char* cmd=power=='Q'?"NOW_0Q01_1":"NOW_0P01_1";
+      const char* name=power=='Q'?"USB-A 通电":"USB-A 断电";
+      int available=-1;
+      for(unsigned i=0;i<rc::ACTION_SLOTS;++i) {
+        const auto& a=data.actions[i];
+        if(!a.id){if(available<0)available=i;continue;}
+        if(!strcmp(a.name,name) && !strcmp(a.command,cmd)){task.actionId=a.id;break;}
+      }
+      if(!task.actionId) {
+        if(available<0)return "action_limit_16";
+        uint32_t id=0x7fffffffu;
+        while(rc::findAction(data,id)>=0)--id;
+        auto& a=data.actions[available];
+        a.id=task.actionId=id;
+        strcpy(a.name,name);strcpy(a.command,cmd);
+        added=available;
+      }
+    }
+    if(task.id && (!rc::validTask(task) || rc::findAction(data,task.actionId)<0)) {
+      if(added>=0)data.actions[added]={};
+      return "invalid_schedule_or_missing_action";
+    }
+    const auto old=data.tasks[index];
+    data.tasks[index]=task;
+    if(save())return nullptr;
+    data.tasks[index]=old;
+    if(added>=0)data.actions[added]={};
+    return problem && *problem?problem:"storage_write_failed";
+  }
   bool claim(uint32_t id,uint32_t due) {
     if(!ready)return false;
     auto old=LittleFS.open("/auto-log","r");size_t length=old?old.size():0;old.close();

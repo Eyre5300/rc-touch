@@ -57,7 +57,7 @@ class ProfileTests(unittest.TestCase):
 class CheckTests(unittest.TestCase):
     def instance(self):
         obj=Installer.__new__(Installer);import threading
-        obj.lock=threading.Lock();obj.profile={'config':CONFIG,'ssid':'ExampleWiFi','id':456};obj.last_ip='192.168.1.20';obj.attempted=False;obj.manifest={'version':'1.3.3'}
+        obj.lock=threading.Lock();obj.profile={'config':CONFIG,'ssid':'ExampleWiFi','id':456};obj.last_ip='192.168.1.20';obj.attempted=False;obj.manifest={'version':'1.3.4'}
         class Discovery:
             def addresses(self,device):return []
         obj.discovery=Discovery();return obj
@@ -65,7 +65,7 @@ class CheckTests(unittest.TestCase):
         with patch('installer.local_request',return_value={'device':OTHER}):
             result=self.instance().check();self.assertFalse(result['found']);self.assertTrue(result['wrong_device_seen'])
     def test_version_alone_is_not_installation_success(self):
-        status={'device':DEVICE,'version':'1.3.3','lan_ready':True,'preferred_ssid':'ExampleWiFi','cloud_connected':True,'clock_synced':True,'provisioning_state':'saved','provisioning_id':123,'state':'completed'}
+        status={'device':DEVICE,'version':'1.3.4','lan_ready':True,'preferred_ssid':'ExampleWiFi','cloud_connected':True,'clock_synced':True,'provisioning_state':'saved','provisioning_id':123,'state':'completed'}
         with patch('installer.local_request',return_value=status):self.assertFalse(self.instance().check()['complete'])
         status['provisioning_id']=456
         with patch('installer.local_request',return_value=status):self.assertTrue(self.instance().check()['complete'])
@@ -74,7 +74,7 @@ class CheckTests(unittest.TestCase):
     def test_local_success_never_claims_cloud(self):
         obj=self.instance()
         obj.profile['config']={'device_name':DEVICE}
-        status={'device':DEVICE,'version':'1.3.3','lan_ready':True,'preferred_ssid':'ExampleWiFi','clock_synced':True,'provisioning_state':'saved','provisioning_id':456}
+        status={'device':DEVICE,'version':'1.3.4','lan_ready':True,'preferred_ssid':'ExampleWiFi','clock_synced':True,'provisioning_state':'saved','provisioning_id':456}
         with patch('installer.local_request',return_value=status):
             result=obj.check()
             self.assertTrue(result['complete'])
