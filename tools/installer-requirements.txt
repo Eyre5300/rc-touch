@@ -1,0 +1,2 @@
+pyinstaller==6.16.0
+zeroconf==0.148.0
