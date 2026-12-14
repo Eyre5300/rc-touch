@@ -8,12 +8,17 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
 
 .diagnostic-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.diagnostic{border:1px solid var(--line);border-radius:10px;padding:18px;background:#fbfdfb}.eyebrow{font-size:13px;color:var(--muted);margin:0 0 8px}.health{display:inline-flex;align-items:center;gap:8px;font-size:17px;font-weight:650;margin:4px 0 14px}.health:before{content:'';width:8px;height:8px;background:var(--green);border-radius:50%;flex-shrink:0}.health.wait:before{background:#d68e27}.health.bad:before{background:#b34c42}.facts{margin:0}.facts div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid #eaf0ec}.facts div:last-child{border:0}.facts dt{font-size:13px;color:var(--muted);flex-shrink:0}.facts dd{margin:0;text-align:right;font-size:14px;overflow-wrap:anywhere}.power-button{min-width:144px;display:inline-flex;gap:9px;align-items:center;justify-content:center;transition:background .2s,border-color .2s;color:white;background:var(--green);border:1px solid var(--green)}.power-button.is-off{color:#6b7671;background:#e8ece9;border-color:#c9d2cd}.power-button svg{width:18px;height:18px}.raw-row{display:flex;align-items:end;gap:12px}.raw-row label{flex:1;margin:0}.raw-row input{font-family:ui-monospace,monospace}.help-table{width:100%;border-collapse:collapse;font-size:13px}.help-table th,.help-table td{padding:11px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.help-table th{white-space:nowrap}.help-table code{color:#176b52}.help-box{border-top:1px solid var(--line);padding-top:16px;margin-top:20px}.subnav{display:flex;gap:7px;margin:0 0 22px;flex-wrap:wrap}.subnav a{padding:9px 14px;border-radius:7px;text-decoration:none;background:#e8efea}.subnav a.active{background:#d6e9df;font-weight:650}.page-heading{margin-bottom:22px}.page-heading p{margin:8px 0;color:var(--muted);line-height:1.6}.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.settings-grid>.card{margin:0}.network-choice{display:flex;justify-content:space-between;text-align:left;width:100%;gap:12px;border:1px solid var(--line);background:white;color:var(--ink);margin:8px 0}.network-choice small{white-space:nowrap}.unit-input{display:flex;gap:8px;margin-top:6px}.unit-input input,.unit-input select{margin-top:0}.unit-input select{width:90px}.file-drop{border:1.5px dashed #a9c9b9;background:#f5faf7;border-radius:12px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px;padding:34px 20px;cursor:pointer;margin:20px 0}.file-drop.over{background:#e5f4ec;border-color:var(--green)}.file-drop svg{width:36px;height:36px;color:var(--green)}.file-drop strong{font-size:17px}.file-drop small{font-weight:400}.file-drop .filename{font-weight:500;overflow-wrap:anywhere;max-width:100%}.update-steps{display:flex;gap:16px;margin:22px 0;color:var(--muted);font-size:13px}.update-steps span{display:flex;align-items:center;gap:7px}.update-steps b{display:grid;place-items:center;background:#e8eeea;border-radius:50%;width:23px;height:23px;font-weight:500}.update-steps .active{color:var(--green);font-weight:600}.update-steps .active b{background:var(--green);color:white}.progress-track{height:9px;background:#e5ece7;border-radius:12px;overflow:hidden;margin:18px 0 9px}.progress-track>div{height:100%;width:0;background:var(--green);transition:width .15s}.result-panel{line-height:1.7;white-space:pre-line;overflow-wrap:anywhere}.timeline{margin:0;padding:0;list-style:none}.timeline li{padding:16px 0;border-bottom:1px solid var(--line)}.timeline li:last-child{border:0}.timeline .event-top{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}.timeline time{font-size:13px;color:var(--muted)}.timeline p{margin:5px 0;line-height:1.65}.record-state{font-size:12px;color:var(--green)}.muted-note{font-size:13px;line-height:1.7;color:var(--muted)}
 @media(max-width:700px){nav{gap:2px;overflow-x:auto}nav a{padding:11px 10px;white-space:nowrap;font-size:14px}.diagnostic-grid,.settings-grid{grid-template-columns:1fr}.raw-row{display:block}.raw-row button{margin-top:12px;width:100%}.help-table td,.help-table th{padding:10px 4px}.help-table th:first-child{width:50px}.diagnostic{padding:16px}.bar{flex-wrap:wrap}.unit-input select{width:90px}.file-drop{padding:26px 12px}.timeline .event-top{flex-wrap:wrap}}
+#ports button{touch-action:manipulation}
+#ports button.tap-active{background:#007654;color:white;opacity:1;border-color:#007654}
+#ports button.tap-next{background:#fff0d1;color:#794800;opacity:1;border-color:#dfaa4d}
+#tapHint{min-height:1.5em;margin:0 0 12px}
+#deviceFeedback .notice{margin:12px 0 0}
 </style></head><body>
 <header><div><h1>智能点击器</h1><small id="deviceLine">正在连接设备…</small></div><span class="tag" id="connection">连接中</span></header>
 <nav aria-label="主导航"><a href="/" data-page="device">设备控制</a><a href="/actions" data-page="actions">动作管理</a><a href="/tasks" data-page="tasks">任务管理</a><a href="/info" data-page="info">设备设置</a></nav>
 <main><div id="notice" class="notice" role="status">正在读取设备状态…</div>
 <section id="devicePage"><div class="card"><div class="statusgrid"><div><span>局域网地址</span><strong id="ip">—</strong></div><div><span>北京时间</span><strong id="clock">等待互联网校时</strong></div><div><span>原厂云端</span><strong id="cloud">—</strong></div></div><p class="hint" id="networkInfo"></p><div class="stack"><a href="/wifi">无线网络</a><a href="/info">设备详情</a><a href="/update">更新固件</a></div></div>
-<div class="card"><div class="bar"><h2>手动控制</h2><select id="quickAction" aria-label="手动动作" style="width:125px"><option value="S">单击</option><option value="D">双击</option><option value="L">长按 1 秒</option><option value="U">五路上滑</option><option value="N">五路下滑</option></select></div><p class="hint" id="quickSwipe" hidden>选择五路中编号最小的接口。上滑按编号递增，下滑按编号递减，间隔 30 毫秒。请先确认这五路均接在滑动头上。</p><div id="ports"></div><div class="stack"><button class="warning" id="stop">停止当前动作</button><button id="power" class="power-button is-off" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v10M6.1 5.8a8 8 0 1 0 11.8 0"/></svg>USB-A 电源</button></div><p class="hint">绿灯跟随点击头的接通状态；蓝灯表示网络状态。切换 USB-A 电源会先停止当前动作。</p><p class="hint" id="execution"></p></div>
+<div class="card"><div class="bar"><h2>手动控制</h2><select id="quickAction" aria-label="手动动作" style="width:125px"><option value="S">单击</option><option value="D">双击</option><option value="L">长按 1 秒</option><option value="U">五路上滑</option><option value="N">五路下滑</option></select></div><p class="hint" id="quickSwipe" hidden>选择五路中编号最小的接口。上滑按编号递增，下滑按编号递减，间隔 30 毫秒。请先确认这五路均接在滑动头上。</p><div id="ports"></div><p class="hint" id="tapHint" role="status"></p><div class="stack"><button class="warning" id="stop">停止当前动作</button><button id="power" class="power-button is-off" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v10M6.1 5.8a8 8 0 1 0 11.8 0"/></svg>USB-A 电源</button></div><p class="hint">绿灯跟随点击头的接通状态；蓝灯表示网络状态。切换 USB-A 电源会先停止当前动作。</p><p class="hint" id="execution"></p><div id="deviceFeedback"></div></div>
 <div class="card"><div class="bar"><h2>网络与时间</h2><span class="muted-note">状态自动更新</span></div><div class="diagnostic-grid">
 <article class="diagnostic"><p class="eyebrow">无线网络</p><div class="health" id="diagNetworkState">正在读取</div><dl class="facts"><div><dt>网络名称</dt><dd id="diagSsid">—</dd></div><div><dt>信号强度</dt><dd id="diagSignal">—</dd></div><div><dt>局域网地址</dt><dd id="diagIp">—</dd></div><div><dt>配网热点</dt><dd id="diagAp">—</dd></div></dl><p class="muted-note" id="diagNetworkHelp"></p></article>
 <article class="diagnostic"><p class="eyebrow">时间同步</p><div class="health" id="diagClockState">正在读取</div><dl class="facts"><div><dt>当前时间</dt><dd id="diagTime">—</dd></div><div><dt>时区</dt><dd>北京时间</dd></div><div><dt>最近同步</dt><dd id="diagLastSync">—</dd></div></dl><p class="muted-note" id="diagClockHelp"></p></article>
@@ -81,6 +86,7 @@ const messages={swipe_requires_five_channels_base_0_to_11:'五路滑动的起始
 function placeNotice(){
  const el=$('notice');
  if(currentPage==='actions'&&!$('actionEditor').hidden)$('actionFeedback').append(el);
+ else if(currentPage==='device')$('deviceFeedback').append(el);
  else document.querySelector('main').prepend(el);
 }
 function note(text,error=false){placeNotice();$('notice').hidden=!text;$('notice').textContent=text;$('notice').classList.toggle('error',error);}
@@ -90,12 +96,39 @@ function formatTime(epoch){return epoch?new Intl.DateTimeFormat('zh-CN',{timeZon
 function dateParts(epoch){const iso=new Date(epoch*1000+28800000).toISOString();return [iso.slice(0,10),iso.slice(11,19)];}
 function uint(v,min,max,label){const n=Number(v);if(!Number.isInteger(n)||n<min||n>max)throw Error(label+'超出范围');return n;}
 function nameValid(name){if(!name.trim()||new TextEncoder().encode(name).length>64)throw Error('名称不能为空；名称较长时请缩短后再保存。');return name.trim();}
-function showPage(page){currentPage=page;placeNotice();for(const p of ['device','actions','tasks','info','wifi','cloud','update'])$(p+'Page').hidden=page!==p;$('settingsNav').hidden=!['info','wifi','cloud','update'].includes(page);document.querySelectorAll('nav [data-page]').forEach(a=>a.classList.toggle('active',a.dataset.page===page||(a.dataset.page==='info'&&['wifi','cloud','update'].includes(page))));document.querySelectorAll('#settingsNav [data-page]').forEach(a=>a.classList.toggle('active',a.dataset.page===page));document.title=({device:'设备控制',actions:'动作管理',tasks:'任务管理',info:'设备信息',wifi:'无线网络',cloud:'原厂云控',update:'固件更新'}[page]||'点击器')+' · 点击器';if(page==='tasks')loadCloudHistory();if(page==='cloud'&&!cloudFormConfig)loadCloudSettings();}
+function showPage(page){if(page!=='device')closeTapWindow();currentPage=page;placeNotice();for(const p of ['device','actions','tasks','info','wifi','cloud','update'])$(p+'Page').hidden=page!==p;$('settingsNav').hidden=!['info','wifi','cloud','update'].includes(page);document.querySelectorAll('nav [data-page]').forEach(a=>a.classList.toggle('active',a.dataset.page===page||(a.dataset.page==='info'&&['wifi','cloud','update'].includes(page))));document.querySelectorAll('#settingsNav [data-page]').forEach(a=>a.classList.toggle('active',a.dataset.page===page));document.title=({device:'设备控制',actions:'动作管理',tasks:'任务管理',info:'设备信息',wifi:'无线网络',cloud:'原厂云控',update:'固件更新'}[page]||'点击器')+' · 点击器';if(page==='tasks')loadCloudHistory();if(page==='cloud'&&!cloudFormConfig)loadCloudSettings();}
 document.querySelectorAll('nav a,#settingsNav a').forEach(a=>a.onclick=e=>{e.preventDefault();history.pushState({},'',a.getAttribute('href'));showPage(a.dataset.page);});
 window.onpopstate=()=>showPage(({ '/actions':'actions','/tasks':'tasks','/cloud':'cloud','/info':'info','/wifi':'wifi','/0wifi':'wifi','/wifisave':'wifi','/update':'update','/u':'update'})[location.pathname]||'device');window.onpopstate();
-function refreshButtons(){const blocked=!boot||!!pending||mutating||powerPending||status?.state==='running';const swipe=['U','N'].includes($('quickAction').value);$('quickSwipe').hidden=!swipe;
-document.querySelectorAll('#ports button').forEach((b,i)=>b.disabled=blocked||(swipe&&i>11));
-$('testAction').disabled=$('rawRun').disabled=blocked;$('power').disabled=!status||powerPending||!!status.updating;}
+// A manual single tap may hold exactly one more intentional tap. The
+// second command gets its own ID only after the first is confirmed idle.
+let stopping=false;
+const TAP_WINDOW=500;
+function canBuffer(p){
+ return p?.open && p.boot===boot && currentPage==='device' && !document.hidden &&
+  $('quickAction').value==='S' && !mutating && !powerPending && !stopping &&
+  !updateBusy && !status?.updating && performance.now()-p.started<TAP_WINDOW;
+}
+function closeTapWindow(){
+ const p=pending;
+ if(!p?.open)return;
+ p.open=false;p.next=null;clearTimeout(p.timer);refreshButtons();
+}
+function refreshButtons(){
+ const blocked=!boot||!!pending||mutating||powerPending||stopping||updateBusy||status?.updating||status?.state==='running';
+ const action=$('quickAction').value,swipe=['U','N'].includes(action);
+ const current=pending?.tap,next=pending?.next,ready=canBuffer(pending)&&next==null;
+ $('quickSwipe').hidden=!swipe;
+ $('tapHint').hidden=action!=='S';
+ $('tapHint').textContent=next!=null?'当前 USB'+current+' · 下一次 USB'+next:
+  current!=null?'正在处理 USB'+current+(ready?'，可再点一次。':'。'):'可提前点下一次，最多等待一次。';
+ document.querySelectorAll('#ports button').forEach((b,i)=>{
+  b.disabled=(blocked&&!ready)||(swipe&&i>11);
+  b.classList.toggle('tap-active',i===current);
+  b.classList.toggle('tap-next',i===next&&current!==next);
+ });
+ $('testAction').disabled=$('rawRun').disabled=!!blocked;
+ $('power').disabled=!status||powerPending||stopping||!!status.updating;
+}
 function runId(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);}
 // Only the command POST drives outputs. All progress checks are reads.
 let statusVersion=0;
@@ -103,7 +136,8 @@ function finishRequest(p,reply){
  if(pending!==p||reply.request_id!==p.id||reply.boot_id!==p.boot)return false;
  const done=reply.state==='completed'&&reply.execution_completed===true;
  if(!done&&reply.state!=='cancelled')return false;
- pending=null;
+ const next=done&&reply.engine_running===false&&canBuffer(p)?p.next:null;
+ clearTimeout(p.timer);pending=null;
  // Discard any full status response sampled before this acknowledgement.
  statusVersion++;
  if(status){
@@ -111,6 +145,7 @@ function finishRequest(p,reply){
   status={...status,state:other?'running':reply.state,outputs_mask:0,run_source:other?'lan':'idle',running_label:''};
   $('execution').textContent='当前状态：'+stateText(status.state);
  }
+ if(next!=null){manualTap(next);return true;}
  note(done?'输出序列执行完成。':'动作已停止。');refreshButtons();return true;
 }
 async function watchRequest(p){
@@ -122,11 +157,11 @@ async function watchRequest(p){
   if(reply.request_id!==p.id||reply.boot_id!==p.boot)throw Error('请求身份不匹配');
   if(finishRequest(p,reply))return;
   const elapsed=performance.now()-p.started;
-  delay=elapsed<1000?65:elapsed<5000?200:elapsed<30000?500:1000;
+  delay=p.tap!=null&&elapsed<350?25:elapsed<1000?65:elapsed<5000?200:elapsed<30000?500:1000;
   note('正在执行，已完成 '+reply.completed_loops+' 轮。');
  }catch(e){
   if(pending!==p)return;
-  delay=1000;
+  closeTapWindow();delay=1000;
   if(e.code==='boot_id_mismatch'||e.code==='request_unknown_or_evicted'){
    const fresh=await refresh();
    if(pending!==p)return;
@@ -138,15 +173,28 @@ async function watchRequest(p){
  }
  if(pending===p)setTimeout(()=>watchRequest(p),delay);
 }
-async function run(cmd){
- if(!boot||pending||mutating||powerPending||status?.state==='running')return;
- const p={id:runId(),boot,started:performance.now()};pending=p;statusVersion++;refreshButtons();note('正在发送…');
+function manualTap(n){
+ if(pending){
+  if(canBuffer(pending)&&pending.next==null){pending.next=n;refreshButtons();}
+  return;
+ }
+ run('NOW_'+n.toString(16)+'S01_1',n);
+}
+async function run(cmd,tap=null){
+ if(!boot||pending||mutating||powerPending||stopping||updateBusy||status?.updating||status?.state==='running')return;
+ const p={id:runId(),boot,started:performance.now(),tap,next:null,open:tap!=null};
+ pending=p;statusVersion++;
+ if(p.open)p.timer=setTimeout(()=>{if(pending===p)closeTapWindow();},TAP_WINDOW);
+ refreshButtons();note('正在发送…');
  try{
   const j=await api('/api/command',{cmd,request_id:p.id,boot_id:p.boot});
-  if(pending!==p||finishRequest(p,j))return;
+  if(pending!==p)return;
+  if(j.request_id!==p.id||j.boot_id!==p.boot)throw Error('请求身份不匹配');
+  if(finishRequest(p,j))return;
   note('命令已接收：'+stateText(j.state));
  }catch(e){
   if(pending!==p)return;
+  closeTapWindow();
   if(e.rejected){pending=null;note(humanError(e),true);refreshButtons();await refresh();return;}
   note('提交结果尚未确认；仅查询原请求，不会自动重发。',true);
   await refresh();
@@ -157,12 +205,30 @@ async function run(cmd){
  const first=quick?({S:205,D:480,L:1105,U:305,N:305})[quick[1]]:150;
  if(pending===p)setTimeout(()=>watchRequest(p),Math.max(0,first-(performance.now()-p.started)));
 }
-async function stop(){try{await api('/api/stop',{});pending=null;note('当前动作已停止，点击输出已释放。');await refresh();}catch(e){note('停止未确认：'+humanError(e),true);}}
+async function stop(){
+ if(stopping)return;
+ stopping=true;closeTapWindow();refreshButtons();
+ try{await api('/api/stop',{});pending=null;note('当前动作已停止，点击输出已释放。');await refresh();}
+ catch(e){note('停止未确认：'+humanError(e),true);}
+ finally{stopping=false;refreshButtons();}
+}
 $('stop').onclick=stop;$('stopAction').onclick=stop;
-$('quickAction').onchange=refreshButtons;
-for(let n=0;n<16;n++){const b=document.createElement('button');b.textContent='USB'+n;b.onclick=()=>{const a=$('quickAction').value;run('NOW_'+n.toString(16)+a+('UN'.includes(a)?'00':'01')+'_1');};$('ports').appendChild(b);}
+$('quickAction').onchange=()=>{closeTapWindow();refreshButtons();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)closeTapWindow();});
+window.addEventListener('pagehide',closeTapWindow);
+window.addEventListener('offline',closeTapWindow);
+for(let n=0;n<16;n++){
+ const b=document.createElement('button');b.textContent='USB'+n;
+ b.onkeydown=e=>{if(e.repeat&&(e.key==='Enter'||e.key===' '))e.preventDefault();};
+ b.onclick=()=>{
+  const a=$('quickAction').value;
+  if(a==='S')manualTap(n);
+  else run('NOW_'+n.toString(16)+a+('UN'.includes(a)?'00':'01')+'_1');
+ };
+ $('ports').appendChild(b);
+}
 $('rawRun').onclick=()=>run($('rawCommand').value);
-$('power').onclick=async()=>{if(!status||powerPending)return;powerPending=true;const target=!status.power_on;refreshButtons();try{await api('/api/power',{on:target});pending=null;note('USB-A 电源已'+(target?'开启':'关闭'));}catch(e){note('电源切换未确认，请查看当前状态；不会自动重试。 '+humanError(e),true);}finally{powerPending=false;await refresh();}};
+$('power').onclick=async()=>{if(!status||powerPending||stopping)return;powerPending=true;closeTapWindow();const target=!status.power_on;refreshButtons();try{await api('/api/power',{on:target});pending=null;note('USB-A 电源已'+(target?'开启':'关闭'));}catch(e){note('电源切换未确认，请查看当前状态；不会自动重试。 '+humanError(e),true);}finally{powerPending=false;await refresh();}};
 async function loadConfig(){config=await api('/api/config');$('newTask').disabled=false;$('newAction').disabled=false;renderLists();$('infoActions').textContent=config.actions.length+' / 16 个';$('infoTasks').textContent=config.tasks.length+' / 16 个';$('infoCloudTasks').textContent=(config.cloud_tasks||[]).length+' / 16 个';}
 function renderLists(){renderList('actionList',config.actions,action?.id,selectAction,a=>decodeCommand(a.cmd).steps.length+' 步');renderList('taskList',config.tasks,task?.id,selectTask,t=>(t.enabled?'启用 · ':'停用 · ')+kinds[t.type]);const old=$('taskAction').value;$('taskAction').replaceChildren();for(const a of config.actions){const o=new Option(a.name,a.id);$('taskAction').add(o);}$('taskAction').value=task?String(task.action_id):old;const box=$('cloudTasks');box.replaceChildren();for(const c of config.cloud_tasks||[]){const p=document.createElement('p');p.textContent='槽位 '+c.slot+' · '+(c.valid?(c.enabled?'已启用':'已停用')+' · '+kinds[c.type]:'无法解析')+' · 下次 '+formatTime(c.next_at);box.appendChild(p);}if(!box.children.length)box.textContent='暂无原厂任务；本地创建的任务不会写入原厂云端。';}
 function renderList(id,items,selected,choose,detail){const box=$(id);box.replaceChildren();if(!items.length){const p=document.createElement('div');p.className='empty';p.textContent='尚未保存';box.appendChild(p);}for(const item of items){const b=document.createElement('button');b.textContent=item.name;b.classList.toggle('selected',item.id===selected);const small=document.createElement('small');small.textContent=detail(item);b.appendChild(small);b.onclick=()=>choose(item.id);box.appendChild(b);}}
@@ -210,11 +276,11 @@ async function refresh(){
  try{
   const s=await api('/api/status');
   if(version!==statusVersion)return;
-  if(pending&&s.boot_id!==pending.boot){note('设备已重启，上一请求结果无法确认，请检查实物。',true);pending=null;}
+  if(pending&&s.boot_id!==pending.boot){closeTapWindow();note('设备已重启，上一请求结果无法确认，请检查实物。',true);pending=null;}
   boot=s.boot_id;status=s;renderStatus(s);refreshButtons();return s;
  }catch(e){
   if(version!==statusVersion)return;
-  $('connection').textContent='连接或查询失败';refreshButtons();
+  closeTapWindow();$('connection').textContent='连接或查询失败';refreshButtons();
  }
 }
 async function poll(){if(!pending||performance.now()-pending.started>750)await refresh();setTimeout(poll,1000);}loadConfig().then(()=>note('')).catch(e=>note('读取配置失败：'+humanError(e),true));poll();

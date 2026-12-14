@@ -24,7 +24,7 @@ extern "C" {
 
 // Recovered from the supplied 20251208.10 firmware and protocol workbook.
 constexpr uint8_t DATA_PIN=14, CLOCK_PIN=13, GATE_PIN=12, POWER_PIN=4, CLICK_LED_PIN=16, NETWORK_LED_PIN=2, BUTTON_PIN=5;
-constexpr char VERSION[]="1.3.2";
+constexpr char VERSION[]="1.3.3";
 const ProvisioningBlob firmwareProvision PROGMEM __attribute__((used)) = {
   "RC_TOUCH_PROVISION_V1",1,sizeof(ProvisioningBlob),0,0,{},{},{},{},{},{}
 };

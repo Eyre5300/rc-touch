@@ -9,7 +9,8 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
   const context=await browser.newContext({viewport:{width:1280,height:900},locale:'zh-CN',timezoneId:'America/Los_Angeles'});
   const page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
-  let acceptedAt=0,finishedAt=0,readCount=0;
+  let acceptedAt=0,finishedAt=0,readCount=0,replyLag=0,otherActive=false;
+  const sent=[];
   let cfg={revision:0,actions:[],tasks:[],cloud_tasks:[]},boot='boot1',state='idle',last=null,posts=0,power=true,powerPosts=0,drop=false,reset=false,reject=false,paused=false,synced=true,uploaded=false,uploadReject=false,uploadCount=0;
   let cloudCfg={revision:0,enabled:false,configured:false,product_id:'',device_name:device,has_token:false,expires_at:0,storage_ready:true},savedToken='',cloudPosts=0;
   const now=1796202000;
@@ -17,7 +18,7 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
    const req=route.request(),u=new URL(req.url()),method=req.method();
    const json=(x,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(x)});
    if(['/','/actions','/tasks','/info','/wifi','/0wifi','/cloud','/update'].includes(u.pathname)&&method==='GET')return route.fulfill({contentType:'text/html',body:embedded('include/web_page.h')});
-   if(u.pathname==='/api/status')return json({boot_id:boot,device:device,version:'1.3.2',uptime_ms:3600000,last_time_sync:1796201900,mac:Array(6).fill('00').join(':'),gateway:'10.77.0.1',ip:'10.77.0.25',rssi:-40,wifi_connected:true,lan_ready:true,config_portal_active:false,ap_active:false,ap_ssid:'RC-Touch-'+device.slice(4),ap_ip:'192.168.4.1',ssid:'ExampleWiFi',state,outputs_mask:0,power_on:power,cloud_enabled:true,cloud_connected:false,cloud_error:'mqtt_login_unconfirmed_-4',clock_synced:synced,epoch:synced?now:0,storage_ready:true,automation_paused:paused});
+   if(u.pathname==='/api/status')return json({boot_id:boot,device:device,version:'1.3.3',uptime_ms:3600000,last_time_sync:1796201900,mac:Array(6).fill('00').join(':'),gateway:'10.77.0.1',ip:'10.77.0.25',rssi:-40,wifi_connected:true,lan_ready:true,config_portal_active:false,ap_active:false,ap_ssid:'RC-Touch-'+device.slice(4),ap_ip:'192.168.4.1',ssid:'ExampleWiFi',state,outputs_mask:0,power_on:power,cloud_enabled:true,cloud_connected:false,cloud_error:'mqtt_login_unconfirmed_-4',clock_synced:synced,epoch:synced?now:0,storage_ready:true,automation_paused:paused});
    if(u.pathname==='/api/cloud-history')return json({entries:[{time:now,cmd:'NOW_0S01,1D01_2',state:'completed',source:'command'}]});
    if(u.pathname==='/api/wifi/networks')return json({scanning:false,networks:[{ssid:'ExampleWiFi',rssi:-40,secured:true}]});
    if(u.pathname==='/api/wifi'){assert.equal(req.postDataJSON().ssid,'ExampleWiFi');return json({ok:true,connecting:false});}
@@ -33,11 +34,12 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
     if(d.delete&&key==='actions'&&cfg.tasks.some(t=>t.action_id===d.id))return json({error:'action_used_by_task'},409);
     cfg[key]=cfg[key].filter(x=>x.id!==d.id);if(!d.delete){delete d.revision;cfg[key].push(d);}cfg.revision++;return json({ok:true,revision:cfg.revision,id:d.id});
    }
-   if(u.pathname==='/api/command'){acceptedAt=Date.now();posts++;last=req.postDataJSON();if(reject)return json({error:'busy'},409);state='running';if(reset){boot='boot2';state='idle';return route.abort('timedout');}if(drop)return route.abort('timedout');return json({boot_id:boot,request_id:last.request_id,state},202);}
+   if(u.pathname==='/api/command'){acceptedAt=Date.now();posts++;last=req.postDataJSON();sent.push({...last,time:acceptedAt});if(reject)return json({error:'busy'},409);state='running';if(reset){boot='boot2';state='idle';return route.abort('timedout');}if(drop)return route.abort('timedout');return json({boot_id:boot,request_id:last.request_id,state},202);}
    if(u.pathname==='/api/request'){
     readCount++;
+    if(replyLag)await new Promise(resolve=>setTimeout(resolve,replyLag));
     if(Date.now()-acceptedAt<201)return json({boot_id:boot,request_id:last.request_id,state:'running',execution_completed:false,completed_loops:0});
-    finishedAt=Date.now();state='completed';return json({boot_id:boot,request_id:last.request_id,state,execution_completed:true,completed_loops:1});}
+    finishedAt=Date.now();state='completed';return json({boot_id:boot,request_id:last.request_id,state,execution_completed:true,engine_running:otherActive,completed_loops:1});}
    if(u.pathname==='/api/stop'){state='cancelled';return json({ok:true,outputs_mask:0});}
    if(u.pathname==='/api/power'){powerPosts++;power=req.postDataJSON().on;state='cancelled';return json({ok:true,power_on:power});}
    if(u.pathname==='/api/automation'){paused=req.postDataJSON().paused;return json({ok:true,paused});}
@@ -48,11 +50,11 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
   await page.goto('http://rc.test/');await page.getByText('已连接局域网',{exact:true}).waitFor();
   assert.equal(await page.locator('#ports button').count(),16);
   await page.locator('#ports button').first().click();
-  assert(await page.locator('#ports button').nth(1).isDisabled());
+  assert(await page.locator('#ports button').nth(1).isEnabled());
   await page.getByText('输出序列执行完成。',{exact:true}).waitFor();
   assert(!(await page.locator('#ports button').nth(1).isDisabled()));
   assert(finishedAt-acceptedAt>=201 && finishedAt-acceptedAt<850 && readCount<=5);
-  console.log('PASS: single click unlock after confirmation',finishedAt-acceptedAt,'ms, status reads',readCount);
+  console.log('PASS: single click completion confirmation',finishedAt-acceptedAt,'ms, status reads',readCount);
   assert.equal(posts,1);assert.equal(last.cmd,'NOW_0S01_1');
   drop=true;await page.getByRole('button',{name:'USB15',exact:true}).click();await page.getByText('输出序列执行完成。',{exact:true}).waitFor();assert.equal(posts,2);drop=false;
   await page.locator('#power').click();assert.equal(powerPosts,1);assert.equal(power,false);await page.waitForFunction(()=>document.getElementById('power').getAttribute('aria-pressed')==='false');assert.equal(await page.locator('#power').getAttribute('aria-pressed'),'false');assert((await page.locator('#power').getAttribute('class')).includes('is-off'));assert.equal((await page.locator('#power').innerText()).trim(),'USB-A 电源');
@@ -92,7 +94,7 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
   await page.getByRole('link',{name:'设备控制',exact:true}).click();assert(await page.locator('#rawCommand').isVisible());assert.equal(await page.locator('#commandHelp').getAttribute('open'),null);assert.equal(await page.locator('footer').count(),0);
   assert(!/校时独立|ESP Flash|局域网 API|mqtt_login_unconfirmed|\bcompleted\b/.test(await page.locator('body').innerText()));
   for(const route of ['/info','/wifi','/update']){
-    await page.goto('http://rc.test'+route);await page.waitForFunction(()=>document.getElementById('deviceLine').textContent.includes('1.3.2'));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.goto('http://rc.test'+route);await page.waitForFunction(()=>document.getElementById('deviceLine').textContent.includes('1.3.3'));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     if(route==='/wifi'){await page.locator('#scanWifi').click();await page.locator('.network-choice').click();await page.locator('#saveWifi').click();await page.getByText('当前网络设置已保存，设备保持连接。',{exact:true}).waitFor();}
     await page.screenshot({path:path.join(__dirname,'artifacts/'+route.slice(1)+'-mobile.png'),fullPage:true});
     await page.setViewportSize({width:1280,height:900});await page.screenshot({path:path.join(__dirname,'artifacts/'+route.slice(1)+'-desktop.png'),fullPage:true});await page.setViewportSize({width:390,height:844});
@@ -127,6 +129,61 @@ const embedded=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').spli
   assert(await page.locator('#ports button').nth(12).isDisabled());await page.locator('#ports button').nth(11).click();
   await page.getByText('输出序列执行完成。',{exact:true}).waitFor();assert.equal(last.cmd,'NOW_bN00_1');
   console.log('PASS: five-channel direction, base bounds, zero interval, inline feedback, save/reload, manual swipe');
+  await page.goto('http://rc.test/');await page.waitForFunction(()=>!document.querySelector('#ports button').disabled&&document.getElementById('connection').textContent==='已连接局域网');
+  // In one browser turn, before either HTTP response can arrive.
+  const burst=async(first,second,abort='')=>page.evaluate(([a,b,abort])=>{
+   const el=id=>document.getElementById(id),keys=el('ports').querySelectorAll('button');
+   const before=keys[a].getBoundingClientRect().top;
+   keys[a].click();
+   const ready=!keys[b].disabled,active=keys[a].classList.contains('tap-active');
+   keys[b].click();
+   const hint=el('tapHint').textContent,locked=Array.from(keys).every(key=>key.disabled);
+   keys[15].click(); // A third tap must not be submitted or retained.
+   const stable=keys[a].getBoundingClientRect().top===before;
+   if(abort==='mode'){el('quickAction').value='D';el('quickAction').dispatchEvent(new Event('change'));}
+   if(abort==='stop')el('stop').click();
+   if(abort==='power')el('power').click();
+   if(abort==='leave')document.querySelector('nav [data-page="actions"]').click();
+   return {ready,active,hint,locked,stable};
+  },[first,second,abort]);
+  const completed=()=>page.getByText('输出序列执行完成。',{exact:true}).waitFor();
+  for(const [a,b] of [[0,1],[2,2],[15,0]]){
+   const n=posts;
+   const result=await burst(a,b);
+   assert(result.ready&&result.active&&result.locked&&result.stable);
+   assert(result.hint.includes('下一次 USB'+b));
+   await completed();
+   assert.equal(posts,n+2);
+   const [first,second]=sent.slice(-2);
+   assert.equal(first.cmd,'NOW_'+a.toString(16)+'S01_1');
+   assert.equal(second.cmd,'NOW_'+b.toString(16)+'S01_1');
+   assert.notEqual(first.request_id,second.request_id);
+   assert(second.time-first.time>=201);
+   assert(await page.locator('#ports button').first().isEnabled());
+  }
+  for(const mode of ['mode','leave','drop','late','stop','power']){
+   const n=posts;
+   drop=mode==='drop';replyLag=mode==='late'?420:0;
+   await burst(3,4,mode);
+   if(mode==='stop'||mode==='power'){
+    await page.waitForFunction(()=>!document.querySelector('#ports button').disabled);
+    await page.waitForTimeout(270);
+   }else await completed();
+   assert.equal(posts,n+1,'unexpected follow-up after '+mode);
+   drop=false;replyLag=0;
+   if(mode==='leave')await page.locator('nav [data-page="device"]').click();
+   await page.locator('#quickAction').selectOption('S');
+  }
+  const n=posts;
+  otherActive=true;await burst(5,6);await completed();assert.equal(posts,n+1);
+  otherActive=false;
+  await page.waitForFunction(()=>!document.querySelector('#ports button').disabled);
+  await page.locator('#quickAction').selectOption('D');
+  await page.locator('#ports button').first().click();
+  assert(await page.locator('#ports button').nth(1).isDisabled());
+  await completed();assert.equal(posts,n+2);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  console.log('PASS: immediate next tap, stable buttons, no overlap, one-slot limit, same port, cancellation, power, hidden page, network loss, expiry and busy engine');
   await page.setViewportSize({width:1280,height:900});
   await page.goto('http://rc.test/update');
   const firmware=Buffer.alloc(128);firmware[0]=0xe9;await page.locator('#file').setInputFiles({name:'test.bin',mimeType:'application/octet-stream',buffer:firmware});await page.locator('#upload').click();await page.getByText('更新完成，设备已重新连接。',{exact:false}).waitFor();assert(uploaded);uploadReject=true;await page.reload();await page.locator('#file').setInputFiles({name:'test.bin',mimeType:'application/octet-stream',buffer:firmware});await page.locator('#upload').click();await page.getByText('设备已重新连接，但更新结果尚未确认，请核对当前版本。',{exact:false}).waitFor();assert.equal(await page.locator('#uploadPercent').innerText(),'设备已重新连接');assert.deepEqual(errors,[]);
